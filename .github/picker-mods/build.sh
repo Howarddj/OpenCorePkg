@@ -27,6 +27,9 @@ fi
 git clone --depth 1 https://github.com/acidanthera/audk "$WORK/audk"
 cd "$WORK/audk"
 git submodule update --init --depth 1
+# audk carries its own OpenCorePkg submodule. Replace it with the patched
+# tree, otherwise the unmodified copy is what gets built.
+rm -rf OpenCorePkg
 ln -s "$WORK/OpenCorePkg" OpenCorePkg
 make -C BaseTools -j"$(nproc)"
 
@@ -40,7 +43,11 @@ set -u
 for TARGET in RELEASE DEBUG; do
   build -a X64 -t CLANGPDB -b "$TARGET" -p OpenCorePkg/OpenCorePkg.dsc \
     -m OpenCorePkg/Platform/OpenCanopy/OpenCanopy.inf -n "$(nproc)"
-  cp "Build/OpenCorePkg/${TARGET}_CLANGPDB/X64/OpenCanopy.efi" "$OUT/OpenCanopy-$TAG-$TARGET.efi"
+  EFI="Build/OpenCorePkg/${TARGET}_CLANGPDB/X64/OpenCanopy.efi"
+  # Never publish a build that does not contain the mods.
+  python3 -I -c 'import sys; sys.exit("Verbose safe mode".encode("utf-16le") not in open(sys.argv[1], "rb").read())' "$EFI" \
+    || { echo "error: $TARGET OpenCanopy.efi does not contain the mods" >&2; exit 1; }
+  cp "$EFI" "$OUT/OpenCanopy-$TAG-$TARGET.efi"
 done
 
 git -C "$REPO" worktree remove --force "$WORK/OpenCorePkg"
