@@ -29,6 +29,8 @@
 #include "OpenCanopy.h"
 #include "BmfLib.h"
 #include "GuiApp.h"
+#include "Views/BootPicker.h"
+#include "Views/PickerMods.h"
 
 //
 // Add slight x offset of cursor by its position within its icon file,
@@ -153,8 +155,13 @@ OcShowMenuByOc (
   BootPickerViewLateInitialize (
     &mDrawContext,
     &mGuiContext,
-    (UINT8)BootContext->DefaultEntry->EntryIndex - 1
+    PickerModsSetup (
+      &mDrawContext,
+      &mGuiContext,
+      (UINT8)BootContext->DefaultEntry->EntryIndex - 1
+      )
     );
+  PickerModsLateSetup (&mDrawContext);
 
   GuiRedrawAndFlushScreen (&mDrawContext);
 

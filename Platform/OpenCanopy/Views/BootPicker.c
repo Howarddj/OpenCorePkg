@@ -30,6 +30,7 @@
 #include "BootPicker.h"
 
 #include "Common.h"
+#include "PickerMods.h"
 #include "../Blending.h"
 
 #define BOOT_LABEL_WRAPAROUND_PADDING   30U
@@ -205,6 +206,8 @@ InternalBootPickerSelectEntry (
   ASSERT (This != NULL);
   ASSERT (NewIndex < mBootPicker.Hdr.Obj.NumChildren);
 
+  PickerModsRowChanged (DrawContext);
+
   OldEntry            = InternalGetVolumeEntry (This->SelectedIndex);
   This->SelectedIndex = NewIndex;
   NewEntry            = InternalGetVolumeEntry (NewIndex);
@@ -295,6 +298,8 @@ InternalBootPickerScroll (
 {
   INT64  ScrollX;
   INT64  ScrollY;
+
+  PickerModsRowChanged (DrawContext);
 
   mBootPicker.Hdr.Obj.OffsetX              += ScrollOffset;
   mBootPickerSelectorContainer.Obj.OffsetX += ScrollOffset;
@@ -420,6 +425,10 @@ InternalBootPickerKeyEvent (
       mBootPickerSelectorButton.Hdr.Obj.Width,
       mBootPickerSelectorButton.Hdr.Obj.Height
       );
+  }
+
+  if (PickerModsKeyEvent (DrawContext, GuiContext, KeyEvent)) {
+    return;
   }
 
   Picker = BASE_CR (This, GUI_VOLUME_PICKER, Hdr.Obj);
@@ -1185,6 +1194,12 @@ InternalBootPickerViewKeyEvent (
 
   Entry = InternalGetVolumeEntry (mBootPicker.SelectedIndex);
 
+  if (  (KeyEvent->OcKeyCode == OC_INPUT_SWITCH_FOCUS)
+     && PickerModsKeyEvent (DrawContext, Context, KeyEvent))
+  {
+    return;
+  }
+
   FocusChangedObj = InternalFocusKeyHandler (
                       DrawContext,
                       Context,
@@ -1206,6 +1221,8 @@ InternalBootPickerFocus (
   IN     BOOLEAN              Focus
   )
 {
+  PickerModsRowFocus (Focus);
+
   if (!Focus) {
     mBootPickerSelectorContainer.Obj.Opacity = 0;
   } else {
@@ -1230,10 +1247,6 @@ InternalBootPickerExitLoop (
   )
 {
   ASSERT (Context != NULL);
-
-  if (Context->ReadyToBoot) {
-    ASSERT (Context->BootEntry == InternalGetVolumeEntry (mBootPicker.SelectedIndex)->Context);
-  }
 
   return Context->ReadyToBoot || Context->Refresh;
 }
@@ -1372,14 +1385,16 @@ STATIC GUI_OBJ_CHILD  *mBootPickerViewChildren[] = {
   &mCommonActionButtonsContainer,
   &mBootPickerLeftScroll.Hdr,
   &mBootPickerRightScroll.Hdr,
-  &mBootPickerVersionLabel
+  &mBootPickerVersionLabel,
+  &mPickerModsOverlay
 };
 
 STATIC GUI_OBJ_CHILD  *mBootPickerViewChildrenMinimal[] = {
   &mBootPickerContainer,
   &mBootPickerLeftScroll.Hdr,
   &mBootPickerRightScroll.Hdr,
-  &mBootPickerVersionLabel
+  &mBootPickerVersionLabel,
+  &mPickerModsOverlay
 };
 
 GLOBAL_REMOVE_IF_UNREFERENCED GUI_VIEW_CONTEXT  mBootPickerViewContext = {
@@ -2212,6 +2227,8 @@ BootPickerViewDeinitialize (
   }
 
   mBootPicker.Hdr.Obj.NumChildren = 0;
+
+  PickerModsDeinitialize ();
 
   GuiViewDeinitialize (DrawContext, GuiContext);
 }

@@ -44,6 +44,8 @@
   Views/Common.c
   Views/BootPicker.c
   Views/Password.c
+  Views/PickerMods.c
+  Views/PickerMods.h
 
 [Packages]
   OpenCorePkg/OpenCorePkg.dec

@@ -29,4 +29,9 @@ typedef struct {
   UINT32           SelectedIndex;
 } GUI_VOLUME_PICKER;
 
+VOID
+InternalBootPickerEntryDestruct (
+  IN GUI_VOLUME_ENTRY  *Entry
+  );
+
 #endif // BOOT_PICKER_H
