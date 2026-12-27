@@ -1,0 +1,87 @@
+# Rebuild the picker mods whenever acidanthera publishes a new OpenCore release.
+name: Picker mods
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'OpenCore release tag (blank = latest)'
+        required: false
+      force:
+        description: 'Rebuild even if already released'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: picker-mods
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find the release to build
+        id: check
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          TAG="${INPUT_TAG:-$(gh api repos/acidanthera/OpenCorePkg/releases/latest --jq .tag_name)}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$FORCE" != "true" ] && gh release view "canopy-$TAG" >/dev/null 2>&1; then
+            echo "canopy-$TAG already released"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build tools
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm nasm uuid-dev
+
+      - name: Apply mods and build
+        id: build
+        if: steps.check.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          git fetch https://github.com/acidanthera/OpenCorePkg "+refs/tags/*:refs/tags/*"
+          .github/picker-mods/build.sh "$TAG" origin/picker-mods out
+
+      - name: Publish release
+        if: steps.check.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          if gh release view "canopy-$TAG" >/dev/null 2>&1; then
+            gh release upload "canopy-$TAG" out/*.efi out/*.patch --clobber
+          else
+            gh release create "canopy-$TAG" out/*.efi out/*.patch \
+              --target "$GITHUB_SHA" \
+              --title "OpenCanopy mods for OpenCore $TAG" \
+              --notes "Modified OpenCanopy.efi for OpenCore $TAG. Use only with that version, match RELEASE or DEBUG to your install, and test from a USB stick first. Built automatically, not boot tested."
+          fi
+
+      - name: Report a failure
+        if: failure() && steps.check.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          TITLE="Picker mods failed on OpenCore $TAG"
+          # Issues can be disabled on forks; the failed run still notifies.
+          if [ -z "$(gh issue list --search "\"$TITLE\" in:title" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$TITLE" \
+              --body "The mods on picker-mods did not apply or build. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+          fi
