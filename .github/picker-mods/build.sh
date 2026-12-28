@@ -24,6 +24,12 @@ if ! git -C "$WORK/OpenCorePkg" apply --3way "$OUT/picker-mods-$TAG.patch"; then
   exit 2
 fi
 
+# Releases up to 1.0.8 do not link this library into OpenCanopy. Newer OpenCorePkg
+# does, so the patch no longer carries the line.
+INF="$WORK/OpenCorePkg/Platform/OpenCanopy/OpenCanopy.inf"
+grep -qE '^[[:space:]]*OcBootManagementLib[[:space:]]*$' "$INF" \
+  || sed -i 's/^\([[:space:]]*\)OcCompressionLib[[:space:]]*$/\1OcBootManagementLib\n&/' "$INF"
+
 git clone --depth 1 https://github.com/acidanthera/audk "$WORK/audk"
 cd "$WORK/audk"
 git submodule update --init --depth 1
