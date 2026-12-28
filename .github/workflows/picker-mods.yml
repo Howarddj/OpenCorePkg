@@ -1,9 +1,10 @@
-# Rebuild the picker mods whenever acidanthera publishes a new OpenCore release.
+# Twice a week: keep master and picker-mods up to date with acidanthera, and
+# rebuild the picker mods if there is a new OpenCore release.
 name: Picker mods
 
 on:
   schedule:
-    - cron: '23 5 * * *'
+    - cron: '23 5 * * 1,4' # Mondays and Thursdays
   workflow_dispatch:
     inputs:
       tag:
@@ -21,7 +22,26 @@ permissions:
 concurrency: picker-mods
 
 jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      # The default token cannot push changes to workflow files. If upstream
+      # changes one, add a SYNC_TOKEN secret with contents and workflows write.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Update master and rebase picker-mods
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          .github/picker-mods/sync.sh
+
   build:
+    needs: sync
+    # A release is still built from the last good branch if the sync fails.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -29,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: master
           fetch-depth: 0
 
       - name: Find the release to build
